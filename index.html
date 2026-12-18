@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Тренажёр систем счисления</title>
+  <style>
+    body {
+      font-family: sans-serif;
+      max-width: 420px;
+      margin: 24px auto;
+      padding: 0 12px;
+    }
+    label { display: block; margin-top: 8px; }
+    select, input, button { font-size: 16px; padding: 4px; }
+    select, input { width: 100%; box-sizing: border-box; }
+    .task { font-size: 20px; font-weight: bold; margin: 14px 0; }
+    .buttons { margin-top: 8px; }
+    .result, .stats { margin-top: 12px; }
+    .ok { color: green; }
+    .err { color: red; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Тренажёр систем счисления</h1>
+
+    <label for="fromBase">Из системы</label>
+    <select id="fromBase"></select>
+
+    <label for="toBase">В систему</label>
+    <select id="toBase"></select>
+
+    <label for="level">Сложность</label>
+    <select id="level">
+      <option value="31">Лёгкий (1–31)</option>
+      <option value="255">Средний (1–255)</option>
+      <option value="1000">Сложный (1–1000)</option>
+    </select>
+
+    <div class="task" id="task"></div>
+
+    <input id="answer" type="text" placeholder="Введи ответ и нажми Enter" autocomplete="off">
+
+    <div class="buttons">
+      <button id="checkBtn" type="button">Проверить</button>
+      <button id="nextBtn" type="button">Дальше</button>
+    </div>
+
+    <div class="result" id="result"></div>
+    <div class="stats" id="stats">Верно: 0 | Серия: 0</div>
+  </main>
+
+  <script>
+    const DIGITS = "0123456789ABCDEF";
+
+    const fromBaseEl = document.getElementById("fromBase");
+    const toBaseEl = document.getElementById("toBase");
+    const levelEl = document.getElementById("level");
+    const taskEl = document.getElementById("task");
+    const answerEl = document.getElementById("answer");
+    const resultEl = document.getElementById("result");
+    const statsEl = document.getElementById("stats");
+
+    let currentDec = 0;
+    let expected = "";
+    let correctCount = 0;
+    let streak = 0;
+
+    function fillBases(selectEl, defaultValue) {
+      for (let base = 2; base <= 16; base++) {
+        const opt = document.createElement("option");
+        opt.value = String(base);
+        opt.textContent = `${base}-я`;
+        if (base === defaultValue) opt.selected = true;
+        selectEl.appendChild(opt);
+      }
+    }
+
+    function avoidSameBase(changedEl) {
+      if (fromBaseEl.value !== toBaseEl.value) return;
+      const current = Number(changedEl.value);
+      const fallback = current === 10 ? 2 : 10;
+      if (changedEl === fromBaseEl) {
+        toBaseEl.value = String(fallback);
+      } else {
+        fromBaseEl.value = String(fallback);
+      }
+    }
+
+    function nextTask() {
+      const fromBase = Number(fromBaseEl.value);
+      const toBase = Number(toBaseEl.value);
+      const max = Number(levelEl.value);
+
+      let next = Math.floor(Math.random() * max) + 1;
+      if (max > 1 && next === currentDec) {
+        next = (next % max) + 1;
+      }
+      currentDec = next;
+
+      const shown = currentDec.toString(fromBase).toUpperCase();
+      expected = currentDec.toString(toBase).toUpperCase();
+
+      taskEl.textContent = `Переведи ${shown} (${fromBase}-я) в ${toBase}-ю`;
+      answerEl.value = "";
+      resultEl.textContent = "";
+      answerEl.focus();
+    }
+
+    function expandToDec(num, base) {
+      const str = num.toString(base).toUpperCase();
+      const parts = [];
+
+      for (let i = 0; i < str.length; i++) {
+        const digit = DIGITS.indexOf(str[i]);
+        if (digit === 0) continue;
+        const power = str.length - 1 - i;
+        parts.push(`${digit}·${base}^${power}`);
+      }
+      return `${str} (${base}-я) = ${parts.join(" + ")} = ${num} (10-я)`;
+    }
+
+    function divideFromDec(num, base) {
+      let n = num;
+      const remainders = [];
+
+      while (n > 0) {
+        remainders.push(DIGITS[n % base]);
+        n = Math.floor(n / base);
+      }
+      const res = remainders.slice().reverse().join("");
+      return `${num} (10-я) → остатки снизу вверх: ${remainders.join(", ")} → ${res} (${base}-я)`;
+    }
+
+    function explain(num, fromBase, toBase) {
+      if (fromBase === 10) return divideFromDec(num, toBase);
+      if (toBase === 10) return expandToDec(num, fromBase);
+      return `${expandToDec(num, fromBase)}<br>${divideFromDec(num, toBase)}`;
+    }
+
+    function checkAnswer() {
+      const fromBase = Number(fromBaseEl.value);
+      const toBase = Number(toBaseEl.value);
+      const user = answerEl.value
+        .trim()
+        .toUpperCase()
+        .replace(/\s+/g, "")
+        .replace(/^0+(?=[0-9A-F])/, "");
+
+      if (!user) {
+        resultEl.innerHTML = `<span class="err">Сначала введи ответ.</span>`;
+        return;
+      }
+
+      const allowed = DIGITS.slice(0, toBase);
+      for (const ch of user) {
+        if (!allowed.includes(ch)) {
+          resultEl.innerHTML =
+            `<span class="err">В ${toBase}-й системе допустимы только: ${allowed}</span>`;
+          return;
+        }
+      }
+
+      if (user === expected) {
+        correctCount++;
+        streak++;
+        resultEl.innerHTML = `<span class="ok">Верно.</span>`;
+      } else {
+        streak = 0;
+        resultEl.innerHTML =
+          `<span class="err">Неверно.</span> Правильно: <b>${expected}</b><br>${explain(currentDec, fromBase, toBase)}`;
+      }
+
+      statsEl.textContent = `Верно: ${correctCount} | Серия: ${streak}`;
+    }
+
+    fillBases(fromBaseEl, 10);
+    fillBases(toBaseEl, 2);
+
+    fromBaseEl.addEventListener("change", () => {
+      avoidSameBase(fromBaseEl);
+      nextTask();
+    });
+    toBaseEl.addEventListener("change", () => {
+      avoidSameBase(toBaseEl);
+      nextTask();
+    });
+    levelEl.addEventListener("change", nextTask);
+
+    document.getElementById("checkBtn").addEventListener("click", checkAnswer);
+    document.getElementById("nextBtn").addEventListener("click", nextTask);
+    answerEl.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") checkAnswer();
+    });
+
+    nextTask();
+  </script>
+</body>
+</html>
